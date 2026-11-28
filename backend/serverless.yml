@@ -1,0 +1,151 @@
+service: sarvdnya-glass-billing
+
+frameworkVersion: '>=4.0.0'
+
+# ── Load .env file for ALL stages (local and production) ─────────────────────
+# serverless-dotenv-plugin reads .env and makes values available as ${env:KEY}
+# On deploy, these become Lambda environment variables — the .env file itself
+# is NOT uploaded to AWS, only the values are injected securely.
+useDotenv: true   # built-in Serverless Framework v3 feature — no plugin needed
+
+provider:
+  name: aws
+  runtime: python3.12
+  region: ${env:AWS_REGION, 'ap-south-1'}
+  stage: ${opt:stage, 'prod'}
+  memorySize: 256
+  timeout: 15
+  logRetentionInDays: 30
+
+  # Environment variables injected into Lambda at deploy time
+  # Values come from .env via ${env:KEY} — the file itself is never uploaded
+  environment:
+    INVOICES_TABLE: ${env:INVOICES_TABLE, 'sarvdnya_invoices_prod'}
+    JWT_SECRET:     ${env:JWT_SECRET}
+    ENVIRONMENT:    ${env:ENVIRONMENT, 'prod'}
+
+  # IAM permissions for all functions
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:UpdateItem
+          Resource:
+            - !GetAtt InvoicesTable.Arn
+            - !Sub "${InvoicesTable.Arn}/index/*"
+
+  # CORS headers on all API Gateway responses
+  httpApi:
+    cors:
+      allowedOrigins:
+        - '*'
+      allowedHeaders:
+        - Content-Type
+        - Authorization
+      allowedMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - OPTIONS
+
+custom:
+
+functions:
+
+  # ── Auth ──────────────────────────────────────────────────────────────────
+  auth:
+    handler: auth.lambda_handler
+    description: "User login — issues signed JWT tokens"
+    events:
+      - httpApi:
+          path: /auth/login
+          method: POST
+      - httpApi:
+          path: /auth/login
+          method: OPTIONS
+
+  # ── Invoices ──────────────────────────────────────────────────────────────
+  invoices:
+    handler: invoices.lambda_handler
+    description: "Invoice CRUD — create, list, get, delete"
+    events:
+      - httpApi:
+          path: /invoices
+          method: GET
+      - httpApi:
+          path: /invoices
+          method: POST
+      - httpApi:
+          path: /invoices
+          method: OPTIONS
+      - httpApi:
+          path: /invoices/{id}
+          method: GET
+      - httpApi:
+          path: /invoices/{id}
+          method: PUT
+      - httpApi:
+          path: /invoices/{id}
+          method: DELETE
+      - httpApi:
+          path: /invoices/{id}
+          method: OPTIONS
+
+resources:
+  Resources:
+
+    # ── DynamoDB Table ───────────────────────────────────────────────────────
+    InvoicesTable:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: Retain
+      Properties:
+        TableName: ${env:INVOICES_TABLE, 'sarvdnya_invoices_prod'}
+        BillingMode: PAY_PER_REQUEST
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
+        SSESpecification:
+          SSEEnabled: true
+        AttributeDefinitions:
+          - AttributeName: username
+            AttributeType: S
+          - AttributeName: invoice_id
+            AttributeType: S
+          - AttributeName: date
+            AttributeType: S
+        KeySchema:
+          - AttributeName: username
+            KeyType: HASH
+          - AttributeName: invoice_id
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: date-index
+            KeySchema:
+              - AttributeName: username
+                KeyType: HASH
+              - AttributeName: date
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+        Tags:
+          - Key: Project
+            Value: SarvdnyaGlass
+          - Key: Stage
+            Value: ${env:ENVIRONMENT, 'prod'}
+
+  Outputs:
+    ApiBaseUrl:
+      Description: "HTTP API base URL"
+      Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+
+    InvoicesTableName:
+      Description: "DynamoDB table name"
+      Value: !Ref InvoicesTable
+
+# plugins:
+#   - serverless-offline   # uncomment + run: npm install --save-dev serverless-offline

@@ -1,0 +1,13 @@
+# Local environment — never commit secrets
+.env
+
+# Serverless build artifacts
+.serverless/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Node (for serverless plugins)
+node_modules/

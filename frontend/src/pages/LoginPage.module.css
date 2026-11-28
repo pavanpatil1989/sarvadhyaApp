@@ -1,0 +1,273 @@
+.page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg);
+}
+
+/* ── Left panel ── */
+.panel {
+  background: linear-gradient(160deg, #1e40af 0%, #2563eb 55%, #0ea5e9 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 3rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.panel::before {
+  content: '';
+  position: absolute;
+  width: 360px; height: 360px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.07);
+  top: -80px; right: -80px;
+  pointer-events: none;
+}
+
+.panel::after {
+  content: '';
+  position: absolute;
+  width: 200px; height: 200px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.05);
+  bottom: -50px; left: -50px;
+  pointer-events: none;
+}
+
+.panelLogo {
+  width: 52px; height: 52px;
+  background: rgba(255,255,255,.15);
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.panelTitle {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+  margin-bottom: 0.75rem;
+}
+
+.panelSub {
+  font-size: 0.9rem;
+  color: rgba(255,255,255,.7);
+  max-width: 280px;
+  line-height: 1.6;
+}
+
+.panelFeatures {
+  margin-top: 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: rgba(255,255,255,.85);
+  font-size: 0.875rem;
+}
+
+.featureIcon {
+  width: 28px; height: 28px;
+  background: rgba(255,255,255,.15);
+  border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+/* ── Right form side ── */
+.formSide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+  background: #fff;
+  overflow-y: auto;
+}
+
+.card { width: 100%; max-width: 380px; }
+
+.cardHeader { margin-bottom: 2rem; }
+
+.cardTitle {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.3rem;
+}
+
+.cardSub { color: var(--text-secondary); font-size: 0.875rem; }
+
+.form { display: flex; flex-direction: column; gap: 1.1rem; }
+
+.field { display: flex; flex-direction: column; gap: 0.4rem; }
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.inputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid #d1d5db;   /* move border here from .input */
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+/* Left icon stays in normal flow */
+.inputIcon {
+  padding: 0 0.5rem 0 0.75rem;
+  font-size: 1rem;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+/* Input fills remaining space, no border of its own */
+.input {
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 0.65rem 2.5rem 0.65rem 0;  /* right pad for toggle button */
+  background: transparent;
+  font-size: 1rem;
+  /* keep your existing font/color styles */
+}
+
+.input:focus {
+  outline: none;
+}
+
+/* Focus ring on the wrapper instead */
+.inputWrap:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+/* Toggle pinned to the right inside the wrapper */
+.toggleBtn {
+  position: absolute;
+  right: 0.65rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.toggleBtn:hover {
+  opacity: 1;
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid #fecaca;
+  border-radius: var(--radius);
+  padding: 0.65rem 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.btn {
+  width: 100%;
+  padding: 0.85rem;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+  margin-top: 0.25rem;
+  box-shadow: 0 4px 12px rgba(37,99,235,.3);
+  min-height: 48px;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--primary-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(37,99,235,.35);
+}
+
+.btn:active:not(:disabled) { transform: translateY(0); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.25rem 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.divider::before, .divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.hint {
+  background: var(--primary-light);
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius);
+  padding: 0.65rem 0.9rem;
+  font-size: 0.82rem;
+  color: var(--primary-dark);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.hint strong { font-weight: 700; }
+
+/* ── Responsive ── */
+@media (max-width: 900px) {
+  .panel { padding: 2.5rem 2rem; }
+  .panelTitle { font-size: 1.5rem; }
+}
+
+@media (max-width: 640px) {
+  .page { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+
+  .panel {
+    padding: 1.25rem 1.25rem 1rem;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .panel::before, .panel::after { display: none; }
+  .panelLogo { width: 36px; height: 36px; font-size: 1.1rem; margin-bottom: 0; flex-shrink: 0; }
+  .panelTitle { font-size: 1rem; margin-bottom: 0; white-space: nowrap; }
+  .panelSub, .panelFeatures { display: none; }
+
+  .formSide { padding: 1.5rem 1rem 2rem; align-items: flex-start; }
+  .card { max-width: 100%; }
+  .cardTitle { font-size: 1.3rem; }
+}
+
+@media (max-width: 380px) {
+  .formSide { padding: 1.25rem 0.875rem 2rem; }
+}

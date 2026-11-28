@@ -1,0 +1,241 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Description: >
+  Sarvdnya Glass Billing System
+  — API Gateway + Lambda (Python 3.12) + DynamoDB
+
+# ─────────────────────────────────────────────────────────
+# PARAMETERS
+# ─────────────────────────────────────────────────────────
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, staging, prod]
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    Description: >
+      Secret key for signing JWT tokens.
+      Store in SSM Parameter Store /sarvdnya/jwt_secret in production.
+
+# ─────────────────────────────────────────────────────────
+# GLOBALS
+# ─────────────────────────────────────────────────────────
+Globals:
+  Function:
+    Runtime: python3.12
+    MemorySize: 256
+    Timeout: 15
+    Environment:
+      Variables:
+        INVOICES_TABLE: !Ref InvoicesTable
+        JWT_SECRET: !Ref JwtSecret
+        ENVIRONMENT: !Ref Environment
+
+# ─────────────────────────────────────────────────────────
+# RESOURCES
+# ─────────────────────────────────────────────────────────
+Resources:
+
+  # ── DynamoDB Table ──────────────────────────────────────
+  InvoicesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain   # never drop data on stack delete
+    Properties:
+      TableName: !Sub "sarvdnya_invoices_${Environment}"
+      BillingMode: PAY_PER_REQUEST   # on-demand — no capacity planning needed
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true             # encryption at rest
+
+      # Keys
+      AttributeDefinitions:
+        - AttributeName: username
+          AttributeType: S
+        - AttributeName: invoice_id
+          AttributeType: S
+        - AttributeName: date
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: username    # PK
+          KeyType: HASH
+        - AttributeName: invoice_id  # SK  (contains timestamp → natural sort)
+          KeyType: RANGE
+
+      # GSI: query by date range within a user's invoices
+      GlobalSecondaryIndexes:
+        - IndexName: date-index
+          KeySchema:
+            - AttributeName: username
+              KeyType: HASH
+            - AttributeName: date
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+      Tags:
+        - Key: Project
+          Value: SarvdnyaGlass
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ── IAM Role shared by both Lambdas ────────────────────
+  LambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "sarvdnya-lambda-role-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DynamoDBAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:UpdateItem
+                Resource:
+                  - !GetAtt InvoicesTable.Arn
+                  - !Sub "${InvoicesTable.Arn}/index/*"
+
+  # ── Auth Lambda ─────────────────────────────────────────
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sarvdnya-auth-${Environment}"
+      CodeUri: lambdas/
+      Handler: auth.lambda_handler
+      Role: !GetAtt LambdaRole.Arn
+      Description: "Handles user login and token issuance"
+      Events:
+        LoginPost:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /auth/login
+            Method: POST
+        LoginOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /auth/login
+            Method: OPTIONS
+
+  # ── Invoices Lambda ─────────────────────────────────────
+  InvoicesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "sarvdnya-invoices-${Environment}"
+      CodeUri: lambdas/
+      Handler: invoices.lambda_handler
+      Role: !GetAtt LambdaRole.Arn
+      Description: "CRUD operations for invoices"
+      Events:
+        InvoiceList:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /invoices
+            Method: GET
+        InvoiceCreate:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /invoices
+            Method: POST
+        InvoiceGet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /invoices/{id}
+            Method: GET
+        InvoiceDelete:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /invoices/{id}
+            Method: DELETE
+        InvoicesOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /invoices
+            Method: OPTIONS
+        InvoiceOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref BillingApi
+            Path: /invoices/{id}
+            Method: OPTIONS
+
+  # ── API Gateway ─────────────────────────────────────────
+  BillingApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub "sarvdnya-billing-api-${Environment}"
+      StageName: !Ref Environment
+      Cors:
+        AllowMethods: "'GET,POST,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: "'*'"
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            gatewayresponse.header.Access-Control-Allow-Origin: "'*'"
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 50
+          ThrottlingRateLimit: 25
+
+  # ── CloudWatch Log Group ─────────────────────────────────
+  AuthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/sarvdnya-auth-${Environment}"
+      RetentionInDays: 30
+
+  InvoicesLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/sarvdnya-invoices-${Environment}"
+      RetentionInDays: 30
+
+# ─────────────────────────────────────────────────────────
+# OUTPUTS
+# ─────────────────────────────────────────────────────────
+Outputs:
+  ApiBaseUrl:
+    Description: "Base URL for the Billing API"
+    Value: !Sub "https://${BillingApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"
+    Export:
+      Name: !Sub "SarvdnyaApiBaseUrl-${Environment}"
+
+  InvoicesTableName:
+    Description: "DynamoDB table name"
+    Value: !Ref InvoicesTable
+    Export:
+      Name: !Sub "SarvdnyaInvoicesTable-${Environment}"
+
+  AuthFunctionArn:
+    Value: !GetAtt AuthFunction.Arn
+
+  InvoicesFunctionArn:
+    Value: !GetAtt InvoicesFunction.Arn
